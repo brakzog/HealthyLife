@@ -2,16 +2,24 @@ import 'package:flutter/material.dart';
 
 import '../donnees/magasin.dart';
 import '../donnees/modeles.dart';
+import '../rappels/service_rappels.dart';
 import '../sante/service_sante.dart';
 import 'carte_sante.dart';
 import 'formulaire_profil.dart';
 import 'libelles.dart';
+import 'reglages_rappel.dart';
 
 class EcranReglages extends StatelessWidget {
-  const EcranReglages({super.key, required this.magasin, required this.sante});
+  const EcranReglages({
+    super.key,
+    required this.magasin,
+    required this.sante,
+    required this.rappels,
+  });
 
   final Magasin magasin;
   final ServiceSante sante;
+  final ServiceRappels rappels;
 
   Future<void> _effacer(BuildContext context) async {
     final messager = ScaffoldMessenger.of(context);
@@ -20,7 +28,8 @@ class EcranReglages extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: const Text('Effacer toutes les données ?'),
         content: const Text(
-          'Profil, repas, favoris et avis seront supprimés de cet appareil. '
+          'Profil, repas, favoris, pesées et avis seront supprimés de cet '
+          'appareil. Les pesées déjà enregistrées dans Santé y restent. '
           'Cette action est définitive.',
         ),
         actions: [
@@ -50,7 +59,6 @@ class EcranReglages extends StatelessWidget {
   List<Widget> _donneesSante(bool afficherCalories) {
     final donnees = sante.donnees;
     final calories = donnees.caloriesActives;
-    final poids = donnees.poidsKg;
     final sommeil = donnees.sommeil;
     return [
       _ligne("Pas aujourd'hui", donnees.pas?.toString()),
@@ -62,12 +70,6 @@ class EcranReglages extends StatelessWidget {
       _ligne(
         'Sommeil de la dernière nuit',
         sommeil == null ? null : libelleDuree(sommeil),
-      ),
-      _ligne(
-        'Dernier poids',
-        poids == null
-            ? null
-            : '${poids.toStringAsFixed(1).replaceAll('.', ',')} kg',
       ),
       const Text(
         "S'il manque une donnée, vérifie l'accès dans l'appli Santé : "
@@ -108,6 +110,18 @@ class EcranReglages extends StatelessWidget {
                     );
                   },
                 ),
+                const SizedBox(height: 16),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Mon objectif : perdre du poids'),
+                  subtitle: const Text(
+                    'Adapte légèrement les portions conseillées.',
+                  ),
+                  value: etat.objectifPerte,
+                  onChanged: magasin.changerObjectifPerte,
+                ),
+                if (rappels.disponible)
+                  ReglagesRappel(magasin: magasin, rappels: rappels),
                 const SizedBox(height: 24),
                 if (sante.etat != EtatSante.indisponible) ...[
                   Text('Santé', style: titre),
@@ -123,6 +137,13 @@ class EcranReglages extends StatelessWidget {
                   subtitle: const Text('Ce sont toujours des estimations.'),
                   value: etat.afficherCalories,
                   onChanged: magasin.changerAffichageCalories,
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Masquer les chiffres du poids'),
+                  subtitle: const Text('Seule la tendance reste affichée.'),
+                  value: etat.masquerPoids,
+                  onChanged: magasin.changerMasquagePoids,
                 ),
                 const SizedBox(height: 16),
                 Text('Équipement de cuisine', style: titre),

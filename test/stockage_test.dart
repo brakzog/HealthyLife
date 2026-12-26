@@ -5,6 +5,7 @@ import 'package:moteur_regles/moteur_regles.dart';
 import 'package:repas/donnees/depot.dart';
 import 'package:repas/donnees/magasin.dart';
 import 'package:repas/donnees/modeles.dart';
+import 'package:repas/rappels/rappel.dart';
 
 import 'outils.dart';
 
@@ -44,6 +45,17 @@ void main() {
       )
       ..changerEquipement({Equipement.cookeo})
       ..changerAffichageCalories(true)
+      ..changerObjectifPerte(true)
+      ..ajouterPesee(90.4)
+      ..changerMasquagePoids(true)
+      ..changerEcriturePoidsSante(true)
+      ..changerRappel(
+        const Rappel(
+          actif: true,
+          frequence: FrequenceRappel.deuxSemaines,
+        ).avecPause(DateTime(2030, 2)),
+      )
+      ..repondreAjustement(accepte: true)
       ..noterConseil(
         const MoteurRegles().conseiller(
           profil: profil,
@@ -83,6 +95,34 @@ void main() {
       expect((await depot.lire()).etat.profil, isNotNull);
     });
   }
+
+  // Fichier écrit par la version installée avant l'étape 4.
+  test('un fichier de la version 1 est repris sans rien perdre', () async {
+    await depot.dossier.create(recursive: true);
+    await fichier().writeAsString('''
+{"version":1,
+ "profil":{"sexe":"homme","age":40,"tailleCm":180,"poidsKg":90},
+ "repas":[{"id":"a","heure":"2030-01-15T08:00:00.000Z","texte":"Tartines","taille":"moyen","moment":"petitDejeuner"}],
+ "favoris":[{"texte":"Pâtes","taille":"copieux","moment":null}],
+ "retours":[],
+ "equipement":["cookeo"],
+ "afficherCalories":true}
+''');
+    final lecture = await depot.lire();
+    expect(lecture.fichierIllisible, isFalse);
+    final etat = lecture.etat;
+    expect(etat.profil!.poidsKg, 90);
+    expect(etat.repas.single.texte, 'Tartines');
+    expect(etat.favoris.single.texte, 'Pâtes');
+    expect(etat.afficherCalories, isTrue);
+    // Le déficit était toujours appliqué : le conseil ne change pas.
+    expect(etat.objectifPerte, isTrue);
+    expect(etat.pesees, isEmpty);
+    expect(etat.rappel.actif, isFalse);
+
+    await depot.ecrire(etat);
+    expect((await depot.lire()).etat.versJson(), etat.versJson());
+  });
 
   test('effacer supprime tous les fichiers et garde le dossier', () async {
     final magasin = await Magasin.charger(depot);

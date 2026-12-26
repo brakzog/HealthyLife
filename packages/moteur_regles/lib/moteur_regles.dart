@@ -4,3 +4,4 @@ library;
 export 'src/configuration.dart';
 export 'src/modeles.dart';
 export 'src/moteur.dart';
+export 'src/tendance.dart';

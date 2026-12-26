@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:moteur_regles/moteur_regles.dart';
 
+import '../rappels/rappel.dart';
 import 'depot.dart';
 import 'modeles.dart';
 
@@ -131,6 +132,32 @@ class Magasin extends ChangeNotifier {
   void changerAffichageCalories(bool afficher) =>
       _modifier(_etat.copie(afficherCalories: afficher));
 
+  /// Changer d'objectif annule l'ajustement en cours.
+  void changerObjectifPerte(bool actif) =>
+      _modifier(_etat.copie(objectifPerte: actif, ajustementAccepte: false));
+
+  /// Note la pesée du jour. Elle remplace celle déjà saisie le même jour.
+  Pesee ajouterPesee(double kg) {
+    final pesee = Pesee(date: maintenant(), kg: kg);
+    _modifier(_etat.copie(pesees: [..._sansPesee(pesee.date), pesee]));
+    return pesee;
+  }
+
+  void supprimerPesee(DateTime jour) =>
+      _modifier(_etat.copie(pesees: _sansPesee(jour)));
+
+  void changerMasquagePoids(bool masquer) =>
+      _modifier(_etat.copie(masquerPoids: masquer));
+
+  void changerEcriturePoidsSante(bool ecrire) =>
+      _modifier(_etat.copie(ecrirePoidsSante: ecrire));
+
+  void changerRappel(Rappel rappel) => _modifier(_etat.copie(rappel: rappel));
+
+  void repondreAjustement({required bool accepte}) => _modifier(
+    _etat.copie(ajustementAccepte: accepte, reponseAjustement: maintenant()),
+  );
+
   /// Efface tout, sur l'appareil puis en mémoire. Lève une exception si les
   /// fichiers n'ont pas pu être supprimés.
   Future<void> toutEffacer() async {
@@ -165,6 +192,11 @@ class Magasin extends ChangeNotifier {
   List<Favori> _sansFavori(String texte) => [
     for (final f in _etat.favoris)
       if (_cle(f.texte) != _cle(texte)) f,
+  ];
+
+  List<Pesee> _sansPesee(DateTime jour) => [
+    for (final p in _etat.pesees)
+      if (!memeJour(p.date, jour)) p,
   ];
 
   static String _cle(String texte) => texte.trim().toLowerCase();

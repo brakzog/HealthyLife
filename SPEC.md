@@ -52,7 +52,7 @@ Les valeurs ci-dessous sont des réglages de départ, à regrouper dans un seul 
    - Femme : 10 x poids(kg) + 6,25 x taille(cm) - 5 x âge - 161
 2. **Base** = MR x 1,2
 3. **Bonus effort** = 50 % de l'énergie des séances du jour. Ne pas ajouter les autres calories actives, déjà couvertes en partie par le facteur 1,2. Séance sans énergie connue : bonus 0.
-4. **Budget** = base + bonus - 400 kcal
+4. **Budget** = base + bonus - déficit. Déficit : 400 kcal si un objectif de perte est actif dans le profil, sinon 0.
 5. **Plancher** : le budget ne descend jamais sous le MR.
 6. **Reste du jour** = budget - repas notés. S'il est négatif : proposer un repas normal et léger. Ne jamais proposer de sauter un repas, de jeûner ou de « compenser » par du sport.
 7. **Niveau du prochain repas** : léger, normal ou complet, selon le reste et le nombre de repas restants.
@@ -64,7 +64,7 @@ Autres signaux :
 - Nuit courte (moins de 6 h) : favoriser un repas simple et rassasiant.
 
 ### Cas de test obligatoire
-Homme, 40 ans, 180 cm, 90 kg :
+Homme, 40 ans, 180 cm, 90 kg, objectif de perte actif :
 - MR = 1830, base = 2196
 - Sans séance : 2196 - 400 = 1796, donc plancher appliqué, budget = 1830
 - Séance de 400 kcal : 2196 + 200 - 400 = budget 1996
@@ -75,12 +75,15 @@ Homme, 40 ans, 180 cm, 90 kg :
 - Rappel désactivable, avec un mode « pause ». Un seul rappel par pesée, aucune relance.
 - Le poids arrive depuis Santé (balance connectée) ou par saisie manuelle.
 - Écran : la tendance d'abord, le chiffre brut ensuite. Option pour masquer le chiffre.
-- Tendance calculée à partir de 4 pesées couvrant au moins 3 semaines. Avant cela : « encore X pesées pour voir ta tendance ».
+- Tendance calculée à partir de 4 pesées couvrant au moins 3 semaines. Avant cela : « plus que X pesées pour voir ta tendance ».
 
 ### Ajustement
 - Stable sur la période alors qu'un objectif de perte est actif : proposer une baisse de 100 kcal maximum. L'utilisateur accepte ou refuse. Le plancher reste prioritaire.
 - Perte de plus de 1 % du poids par semaine en moyenne : supprimer le déficit de 400 kcal et suggérer d'en parler à un médecin.
-- Une seule pesée ne change jamais le conseil.
+- Une seule pesée ne change jamais le conseil. Une baisse rapide qui ne tient qu'à une pesée attend donc confirmation.
+- Avec une tendance, le calcul utilise le poids moyen de la période à la place de celui du profil.
+- Stable : variation de 0,2 % du poids par semaine au maximum (réglage de départ).
+- Après une réponse, l'ajustement n'est pas proposé à nouveau avant 3 semaines.
 
 ## 6. Ton
 

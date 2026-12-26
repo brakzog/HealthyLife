@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:moteur_regles/moteur_regles.dart';
 
+import '../conseil/messages.dart';
 import '../conseil/prochain_repas.dart';
 import '../conseil/proposer_idees.dart';
+import '../conseil/suivi_poids.dart';
 import '../donnees/magasin.dart';
 import '../donnees/modeles.dart';
 import '../sante/donnees_sante.dart';
@@ -100,6 +102,11 @@ class _EcranAujourdhuiState extends State<EcranAujourdhui> {
     final maintenant = magasin.maintenant();
     final repasDuJour = magasin.repasDuJour;
     final moment = _choix ?? prochainRepas(maintenant, repasDuJour);
+    final suivi = SuiviPoids(
+      etat: magasin.etat,
+      peseesSante: widget.sante.donnees.pesees,
+      maintenant: maintenant,
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text("Aujourd'hui")),
@@ -121,6 +128,20 @@ class _EcranAujourdhuiState extends State<EcranAujourdhui> {
                   title: Text(
                     "La dernière modification n'a pas pu être enregistrée. "
                     "Vérifie l'espace libre sur l'appareil.",
+                  ),
+                ),
+              ),
+            if (estDeRetour(magasin.etat.repas, maintenant))
+              const Card(child: ListTile(title: Text(messageRetour))),
+            if (suivi.tendance?.sens == SensTendance.baisseRapide)
+              Card(
+                child: ListTile(
+                  title: Text(
+                    messageTendance(
+                      SensTendance.baisseRapide,
+                      objectifPerte: magasin.etat.objectifPerte,
+                      ajustementPossible: false,
+                    ),
                   ),
                 ),
               ),
@@ -150,7 +171,7 @@ class _EcranAujourdhuiState extends State<EcranAujourdhui> {
                 ),
               )
             else
-              ..._conseil(theme, moment, maintenant, repasDuJour),
+              ..._conseil(theme, moment, maintenant, repasDuJour, suivi),
             ..._seances(theme, maintenant),
             const SizedBox(height: 24),
             Text('Repas notés', style: theme.textTheme.titleMedium),
@@ -227,11 +248,13 @@ class _EcranAujourdhuiState extends State<EcranAujourdhui> {
     MomentRepas moment,
     DateTime maintenant,
     List<Repas> repasDuJour,
+    SuiviPoids suivi,
   ) {
     final magasin = widget.magasin;
     final etat = magasin.etat;
     final conseil = _moteur.conseiller(
-      profil: etat.profil!,
+      profil: suivi.profil,
+      deficitKcal: suivi.deficitKcal,
       maintenant: maintenant,
       prochainRepas: moment,
       repas: [

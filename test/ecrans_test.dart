@@ -4,6 +4,8 @@ import 'package:moteur_regles/moteur_regles.dart';
 import 'package:repas/appli.dart';
 import 'package:repas/donnees/magasin.dart';
 import 'package:repas/donnees/modeles.dart';
+import 'package:repas/rappels/rappel.dart';
+import 'package:repas/rappels/service_rappels.dart';
 import 'package:repas/sante/donnees_sante.dart';
 import 'package:repas/sante/lecteur_sante.dart';
 import 'package:repas/sante/service_sante.dart';
@@ -22,6 +24,7 @@ void main() {
     WidgetTester tester, [
     Etat? etat,
     LecteurSante? lecteur,
+    Notificateur? notificateur,
   ]) async {
     // Petit iPhone.
     tester.view
@@ -34,7 +37,13 @@ void main() {
       maintenant: () => maintenant,
     );
     final sante = ServiceSante(lecteur, maintenant: () => maintenant);
-    await tester.pumpWidget(AppliRepas(magasin: magasin, sante: sante));
+    await tester.pumpWidget(
+      AppliRepas(
+        magasin: magasin,
+        sante: sante,
+        rappels: ServiceRappels(notificateur, magasin, sante),
+      ),
+    );
     await tester.pump();
     return magasin;
   }
@@ -45,6 +54,15 @@ void main() {
     await tester.tap(cible);
     await tester.pumpAndSettle();
   }
+
+  // Le profil a aussi un champ « Poids ».
+  Future<void> ouvrirPoids(WidgetTester tester) => toucher(
+    tester,
+    find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text('Poids'),
+    ),
+  );
 
   testWidgets('premier lancement : information lue, puis profil', (
     tester,
@@ -72,6 +90,7 @@ void main() {
     await tester.enterText(champs.at(0), '40');
     await toucher(tester, commencer);
     expect(magasin.etat.profil!.poidsKg, 90.5);
+    expect(magasin.etat.objectifPerte, isFalse);
     expect(find.text('Ajouter un repas'), findsOneWidget);
   });
 
@@ -201,6 +220,157 @@ void main() {
     expect(find.text('Bienvenue'), findsOneWidget);
   });
 
+  group('Poids', () {
+    Etat etatAvec(List<double> kilos, {bool objectif = true}) => Etat(
+      profil: profil,
+      objectifPerte: objectif,
+      pesees: hebdo(DateTime(2030, 1, 14), kilos),
+    );
+
+    Future<void> noter(WidgetTester tester, String kg) async {
+      await tester.enterText(find.byType(TextField), kg);
+      await tester.pump();
+      await toucher(tester, find.text('Noter'));
+    }
+
+    testWidgets('noter, puis hausse : message neutre', (tester) async {
+      final magasin = await lancer(tester);
+      await ouvrirPoids(tester);
+      expect(find.textContaining('Plus que 4 pesées'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '5');
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Noter'))
+            .onPressed,
+        isNull,
+      );
+
+      await noter(tester, '90,4');
+      expect(find.text("C'est noté."), findsOneWidget);
+      expect(find.textContaining('Plus que 3 pesées'), findsOneWidget);
+      expect(find.text('15 janvier · 90,4 kg'), findsOneWidget);
+
+      maintenant = DateTime(2030, 1, 16, 8);
+      await noter(tester, '91');
+      expect(find.textContaining("varie d'un jour à l'autre"), findsOneWidget);
+      expect(magasin.etat.pesees, hasLength(2));
+
+      await toucher(tester, find.byTooltip('Supprimer la pesée').first);
+      expect(magasin.etat.pesees.single.kg, 90.4);
+    });
+
+    testWidgets('stable : ajustement proposé, accepté, puis arrêté', (
+      tester,
+    ) async {
+      final magasin = await lancer(tester, etatAvec([90, 90, 90, 90]));
+      await ouvrirPoids(tester);
+      expect(find.text('Stable'), findsOneWidget);
+      await toucher(tester, find.text('Ajuster légèrement'));
+      expect(magasin.etat.ajustementAccepte, isTrue);
+      expect(find.text('Garder le rythme'), findsNothing);
+      await toucher(tester, find.text("Arrêter l'ajustement"));
+      expect(magasin.etat.ajustementAccepte, isFalse);
+      expect(find.text('Ajuster légèrement'), findsNothing);
+    });
+
+    testWidgets('sans objectif, aucun ajustement proposé', (tester) async {
+      await lancer(tester, etatAvec([90, 90, 90, 90], objectif: false));
+      await ouvrirPoids(tester);
+      expect(find.text('Ton poids est stable.'), findsOneWidget);
+      expect(find.text('Ajuster légèrement'), findsNothing);
+    });
+
+    testWidgets('hausse : une idée à la demande', (tester) async {
+      await lancer(tester, etatAvec([90, 90.5, 91, 91.5]));
+      await ouvrirPoids(tester);
+      expect(find.text('En légère hausse'), findsOneWidget);
+      await toucher(tester, find.text('Voir une idée'));
+      expect(find.text('Voir une idée'), findsNothing);
+    });
+
+    testWidgets("baisse rapide : médecin suggéré dès l'accueil", (
+      tester,
+    ) async {
+      await lancer(tester, etatAvec([90, 88.8, 87.6, 86.4]));
+      expect(find.textContaining('médecin'), findsOneWidget);
+    });
+
+    testWidgets('chiffres masqués : seule la tendance reste', (tester) async {
+      await lancer(tester, etatAvec([90, 89.6, 89.2, 88.8]));
+      await toucher(tester, find.text('Réglages'));
+      await toucher(tester, find.text('Masquer les chiffres du poids'));
+      await ouvrirPoids(tester);
+      expect(find.text('En baisse'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'\d kg')), findsNothing);
+    });
+
+    testWidgets('écriture dans Santé : seulement si autorisée', (tester) async {
+      final lecteur = FauxLecteur(const DonneesSante())
+        ..ecritureAutorisee = false;
+      final magasin = await lancer(tester, null, lecteur);
+      await ouvrirPoids(tester);
+      await noter(tester, '90');
+      expect(lecteur.ecrites, isEmpty);
+
+      await toucher(tester, find.text('Enregistrer aussi dans Santé'));
+      expect(magasin.etat.ecrirePoidsSante, isFalse);
+      expect(find.textContaining("pas autorisé"), findsOneWidget);
+
+      lecteur.ecritureAutorisee = true;
+      await toucher(tester, find.text('Enregistrer aussi dans Santé'));
+      await noter(tester, '89,5');
+      expect(lecteur.ecrites.single.kg, 89.5);
+
+      await toucher(tester, find.byTooltip('Supprimer la pesée'));
+      expect(lecteur.supprimees, hasLength(1));
+      expect(magasin.etat.pesees, isEmpty);
+    });
+
+    testWidgets('rappel : activer, régler, mettre en pause, effacer', (
+      tester,
+    ) async {
+      final notificateur = FauxNotificateur()..autorise = false;
+      final magasin = await lancer(tester, null, null, notificateur);
+      await ouvrirPoids(tester);
+      await toucher(tester, find.text('Me le rappeler chaque semaine'));
+      expect(magasin.etat.rappel.actif, isFalse);
+      expect(find.textContaining('ne sont pas autorisées'), findsOneWidget);
+
+      // Laisse le bandeau disparaître.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      notificateur.autorise = true;
+      await toucher(tester, find.text('Me le rappeler chaque semaine'));
+      expect(find.text('Rappel chaque dimanche à 8 h 00'), findsOneWidget);
+      expect(notificateur.programmations.last.first, DateTime(2030, 1, 20, 8));
+
+      await toucher(tester, find.text('Réglages'));
+      await toucher(tester, find.text('Chaque jour'));
+      expect(magasin.etat.rappel.frequence, FrequenceRappel.jour);
+      await toucher(tester, find.text('1 semaine'));
+      expect(find.textContaining("en pause jusqu'au 22 janvier"), findsOne);
+      expect(notificateur.programmations.last.first, DateTime(2030, 1, 22, 8));
+      await toucher(tester, find.text('Reprendre les rappels'));
+
+      await toucher(tester, find.text('Effacer toutes les données'));
+      await toucher(tester, find.text('Effacer'));
+      expect(notificateur.programmations.last, isEmpty);
+    });
+
+    testWidgets('retour après une absence', (tester) async {
+      await lancer(
+        tester,
+        Etat(
+          profil: profil,
+          repas: [repas('Soupe', heure: DateTime(2030, 1, 5, 20))],
+        ),
+      );
+      expect(find.textContaining('Content de te revoir'), findsOneWidget);
+    });
+  });
+
   group('Santé', () {
     final nage = SeanceSante(
       type: 'Natation',
@@ -238,7 +408,7 @@ void main() {
       expect(find.textContaining('nuit courte'), findsNothing);
 
       await toucher(tester, find.text('Réglages'));
-      expect(find.text('Pas de données'), findsNWidgets(3));
+      expect(find.text('Pas de données'), findsNWidgets(2));
       expect(find.textContaining('kcal'), findsNothing);
     });
 
@@ -246,11 +416,19 @@ void main() {
       final magasin = await lancer(
         tester,
         null,
-        FauxLecteur(const DonneesSante(poidsKg: 88.25, pas: 4200)),
+        FauxLecteur(
+          DonneesSante(
+            pas: 4200,
+            pesees: [Pesee(date: DateTime(2030, 1, 14, 7), kg: 88.25)],
+          ),
+        ),
       );
       await toucher(tester, find.text('Réglages'));
       expect(find.text('4200'), findsOneWidget);
+      await ouvrirPoids(tester);
       expect(find.textContaining('88,'), findsOneWidget);
+      expect(find.text('Depuis Santé'), findsOneWidget);
+      expect(find.byTooltip('Supprimer la pesée'), findsNothing);
       expect(magasin.etat.profil!.poidsKg, 90);
     });
 

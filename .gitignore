@@ -46,3 +46,12 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Clés et fichiers de signature : jamais dans le dépôt
+*.p8
+*.p12
+*.pem
+*.cer
+*.mobileprovision
+*.keystore
+*.jks

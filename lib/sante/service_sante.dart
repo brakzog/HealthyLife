@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:moteur_regles/moteur_regles.dart' show Pesee;
 
 import 'donnees_sante.dart';
 import 'lecteur_sante.dart';
@@ -31,6 +32,7 @@ class ServiceSante extends ChangeNotifier {
   DonneesSante _donnees = const DonneesSante();
 
   Future<void>? _enCours;
+  Future<bool> _ecritures = Future.value(true);
 
   /// Lit les données si l'accès a déjà été demandé. À appeler à l'ouverture et
   /// au retour dans l'appli : en arrière-plan, l'iPhone peut être verrouillé.
@@ -44,6 +46,41 @@ class ServiceSante extends ChangeNotifier {
     await lecteur.demanderAcces();
     return _lire(lecteur);
   });
+
+  /// Renvoie faux si l'écriture du poids est refusée ou impossible.
+  Future<bool> autoriserEcriturePoids() =>
+      _ecrire((lecteur) => lecteur.autoriserEcriturePoids());
+
+  Future<bool> ecrirePesee(Pesee pesee) =>
+      _ecrire((lecteur) => lecteur.ecrirePesee(pesee));
+
+  /// Supprime la copie de l'appli dans Santé, puis relit les pesées.
+  Future<bool> supprimerPesee(DateTime jour) async {
+    final reussi = await _ecrire((lecteur) => lecteur.supprimerPesee(jour));
+    // Une lecture déjà en cours a pu voir l'ancienne pesée.
+    await _enCours;
+    await actualiser();
+    return reussi;
+  }
+
+  /// Les écritures se suivent dans l'ordre demandé.
+  Future<bool> _ecrire(Future<bool> Function(LecteurSante) action) {
+    final lecteur = _lecteur;
+    if (lecteur == null) return Future.value(false);
+    return _ecritures = _ecritures.then((_) => _tenter(lecteur, action));
+  }
+
+  Future<bool> _tenter(
+    LecteurSante lecteur,
+    Future<bool> Function(LecteurSante) action,
+  ) async {
+    try {
+      return await action(lecteur);
+    } on Exception catch (e) {
+      debugPrint('Écriture dans Santé impossible : ${e.runtimeType}');
+      return false;
+    }
+  }
 
   Future<EtatSante> _lire(LecteurSante lecteur) async {
     _donnees = await lecteur.lire(maintenant());

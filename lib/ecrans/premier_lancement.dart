@@ -14,6 +14,7 @@ class PremierLancement extends StatefulWidget {
 
 class _PremierLancementState extends State<PremierLancement> {
   bool _lu = false;
+  bool _objectifPerte = false;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -57,10 +58,19 @@ class _PremierLancementState extends State<PremierLancement> {
               title: const Text("J'ai lu ces informations"),
             ),
             const SizedBox(height: 16),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Mon objectif : perdre du poids'),
+              subtitle: const Text('Facultatif, modifiable à tout moment.'),
+              value: _objectifPerte,
+              onChanged: (valeur) => setState(() => _objectifPerte = valeur),
+            ),
             FormulaireProfil(
               libelleBouton: 'Commencer',
               actif: _lu,
-              surValidation: widget.magasin.changerProfil,
+              surValidation: (profil) => widget.magasin
+                ..changerObjectifPerte(_objectifPerte)
+                ..changerProfil(profil),
             ),
             const SizedBox(height: 12),
             Text(

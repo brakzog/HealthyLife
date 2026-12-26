@@ -10,12 +10,14 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_local_notifications: ^23.2.0
   flutter_localizations:
     sdk: flutter
   health: ^14.0.0
   moteur_regles:
     path: packages/moteur_regles
   path_provider: ^2.1.7
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:

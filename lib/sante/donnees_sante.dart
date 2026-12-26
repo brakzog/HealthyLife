@@ -1,3 +1,5 @@
+import 'package:moteur_regles/moteur_regles.dart' show Pesee;
+
 /// Séance lue dans Santé.
 class SeanceSante {
   const SeanceSante({
@@ -37,7 +39,7 @@ class DonneesSante {
     this.seances = const [],
     this.caloriesActives,
     this.pas,
-    this.poidsKg,
+    this.pesees = const [],
     this.sommeil,
   });
 
@@ -48,8 +50,8 @@ class DonneesSante {
   final double? caloriesActives;
   final int? pas;
 
-  /// Dernière pesée. Affichée seulement : elle ne change pas le conseil.
-  final double? poidsKg;
+  /// Pesées des derniers mois, toutes sources confondues.
+  final List<Pesee> pesees;
 
   /// Durée de sommeil de la dernière nuit.
   final Duration? sommeil;

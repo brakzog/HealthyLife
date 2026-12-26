@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:health/health.dart';
+import 'package:moteur_regles/moteur_regles.dart' show Pesee;
 
 import 'donnees_sante.dart';
 import 'nettoyage.dart';
@@ -27,6 +28,18 @@ abstract interface class LecteurSante {
 
   /// Lève [SanteVerrouillee] si l'iPhone est verrouillé.
   Future<DonneesSante> lire(DateTime maintenant);
+
+  /// Demande l'autorisation d'enregistrer le poids. Renvoie faux si elle est
+  /// refusée.
+  Future<bool> autoriserEcriturePoids();
+
+  /// Remplace la pesée enregistrée par l'appli ce jour-là. Renvoie faux en cas
+  /// d'échec.
+  Future<bool> ecrirePesee(Pesee pesee);
+
+  /// Supprime la pesée enregistrée par l'appli ce jour-là. Celles des autres
+  /// applis ne sont jamais touchées.
+  Future<bool> supprimerPesee(DateTime jour);
 }
 
 class LecteurAppleSante implements LecteurSante {
@@ -41,6 +54,9 @@ class LecteurAppleSante implements LecteurSante {
     HealthDataType.SLEEP_DEEP,
     HealthDataType.SLEEP_REM,
   ];
+
+  /// Assez pour la tendance.
+  static const _joursPesees = 90;
 
   static const _types = [
     HealthDataType.WORKOUT,
@@ -78,6 +94,37 @@ class LecteurAppleSante implements LecteurSante {
     }
   }
 
+  @override
+  Future<bool> autoriserEcriturePoids() async {
+    await _configuration;
+    const types = [HealthDataType.WEIGHT];
+    const acces = [HealthDataAccess.WRITE];
+    await _sante.requestAuthorization(types, permissions: acces);
+    // Contrairement à la lecture, iOS indique si l'écriture est autorisée.
+    return await _sante.hasPermissions(types, permissions: acces) ?? false;
+  }
+
+  @override
+  Future<bool> ecrirePesee(Pesee pesee) async {
+    await supprimerPesee(pesee.date);
+    return _sante.writeHealthData(
+      value: pesee.kg,
+      type: HealthDataType.WEIGHT,
+      startTime: pesee.date,
+      recordingMethod: RecordingMethod.manual,
+    );
+  }
+
+  @override
+  Future<bool> supprimerPesee(DateTime jour) async {
+    await _configuration;
+    return _sante.delete(
+      type: HealthDataType.WEIGHT,
+      startTime: DateTime(jour.year, jour.month, jour.day),
+      endTime: DateTime(jour.year, jour.month, jour.day + 1),
+    );
+  }
+
   Future<DonneesSante> _lire(DateTime maintenant) async {
     final minuit = DateTime(maintenant.year, maintenant.month, maintenant.day);
     final hier = DateTime(minuit.year, minuit.month, minuit.day - 1);
@@ -100,9 +147,8 @@ class LecteurAppleSante implements LecteurSante {
     final pas = await _sante.getTotalStepsInInterval(minuit, maintenant);
     final poids = await _sante.getHealthDataFromTypes(
       types: const [HealthDataType.WEIGHT],
-      startTime: DateTime(minuit.year - 1, minuit.month, minuit.day),
+      startTime: DateTime(minuit.year, minuit.month, minuit.day - _joursPesees),
       endTime: maintenant,
-      limit: 1,
     );
     final sommeil = nuit == null
         ? const <HealthDataPoint>[]
@@ -116,7 +162,7 @@ class LecteurAppleSante implements LecteurSante {
       seances: dedoublonnerSeances(seances.map(convertirSeance)),
       caloriesActives: sommeOuNull(calories),
       pas: pas > 0 ? pas : null,
-      poidsKg: sommeOuNull(poids),
+      pesees: poids.map(convertirPesee).toList(),
       sommeil: nuit == null
           ? null
           : dureeSommeil([
@@ -125,6 +171,11 @@ class LecteurAppleSante implements LecteurSante {
     );
   }
 }
+
+Pesee convertirPesee(HealthDataPoint point) => Pesee(
+  date: point.dateFrom,
+  kg: (point.value as NumericHealthValue).numericValue.toDouble(),
+);
 
 SeanceSante convertirSeance(HealthDataPoint point) {
   final seance = point.value as WorkoutHealthValue;

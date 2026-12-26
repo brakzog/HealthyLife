@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:moteur_regles/moteur_regles.dart';
 import 'package:repas/donnees/depot.dart';
 import 'package:repas/donnees/modeles.dart';
+import 'package:repas/rappels/service_rappels.dart';
 import 'package:repas/sante/donnees_sante.dart';
 import 'package:repas/sante/lecteur_sante.dart';
 
@@ -54,6 +55,9 @@ class FauxLecteur implements LecteurSante {
   bool aDemander = false;
   Exception? erreur;
   int lectures = 0;
+  bool ecritureAutorisee = true;
+  final ecrites = <Pesee>[];
+  final supprimees = <DateTime>[];
 
   @override
   Future<bool> accesADemander() async => aDemander;
@@ -68,4 +72,49 @@ class FauxLecteur implements LecteurSante {
     if (erreur != null) throw erreur;
     return donnees;
   }
+
+  @override
+  Future<bool> autoriserEcriturePoids() async => ecritureAutorisee;
+
+  @override
+  Future<bool> ecrirePesee(Pesee pesee) async {
+    if (ecritureAutorisee) ecrites.add(pesee);
+    return ecritureAutorisee;
+  }
+
+  @override
+  Future<bool> supprimerPesee(DateTime jour) async {
+    supprimees.add(jour);
+    return ecritureAutorisee;
+  }
 }
+
+class FauxNotificateur implements Notificateur {
+  bool autorise = true;
+  Exception? erreur;
+  final programmations = <List<DateTime>>[];
+
+  @override
+  Future<bool> autoriser() async => autorise;
+
+  @override
+  Future<void> programmer(List<DateTime> dates, String texte) async {
+    final erreur = this.erreur;
+    if (erreur != null) throw erreur;
+    programmations.add(dates);
+  }
+}
+
+/// Une pesée par semaine à 7 h, la dernière le [fin].
+List<Pesee> hebdo(DateTime fin, List<double> kilos) => [
+  for (final (i, kg) in kilos.indexed)
+    Pesee(
+      date: DateTime(
+        fin.year,
+        fin.month,
+        fin.day - 7 * (kilos.length - 1 - i),
+        7,
+      ),
+      kg: kg,
+    ),
+];

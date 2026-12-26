@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'configuration.dart';
 import 'modeles.dart';
+import 'tendance.dart';
 
 /// Calcule le conseil pour le prochain repas. Sans état ni accès à l'horloge :
 /// l'heure courante est toujours fournie par l'appelant.
@@ -22,8 +23,25 @@ class MoteurRegles {
         constante;
   }
 
-  /// Budget du jour. [seancesDuJour] doit être sans doublon.
-  Budget calculerBudget(Profil profil, Iterable<Seance> seancesDuJour) {
+  /// Déficit quotidien : aucun sans objectif de perte, ni si le poids baisse
+  /// trop vite.
+  double deficit({
+    required bool objectifPerte,
+    bool ajustementAccepte = false,
+    Tendance? tendance,
+  }) {
+    if (!objectifPerte || tendance?.sens == SensTendance.baisseRapide) return 0;
+    return configuration.deficitKcal +
+        (ajustementAccepte ? configuration.ajustementKcal : 0);
+  }
+
+  /// Budget du jour. [seancesDuJour] doit être sans doublon. [deficitKcal]
+  /// vient de [deficit] ; par défaut, celui de la configuration.
+  Budget calculerBudget(
+    Profil profil,
+    Iterable<Seance> seancesDuJour, {
+    double? deficitKcal,
+  }) {
     final repos = metabolismeRepos(profil);
     final base = repos * configuration.facteurBase;
     final energie = seancesDuJour.fold(
@@ -35,7 +53,10 @@ class MoteurRegles {
       metabolismeRepos: repos,
       base: base,
       bonusEffort: bonus,
-      total: math.max(repos, base + bonus - configuration.deficitKcal),
+      total: math.max(
+        repos,
+        base + bonus - (deficitKcal ?? configuration.deficitKcal),
+      ),
     );
   }
 
@@ -52,10 +73,12 @@ class MoteurRegles {
     Iterable<RepasNote> repas = const [],
     Iterable<Seance> seances = const [],
     Duration? sommeil,
+    double? deficitKcal,
   }) {
     final budget = calculerBudget(
       profil,
       seances.where((s) => _dejaAujourdhui(s.debut, maintenant)),
+      deficitKcal: deficitKcal,
     );
     final consomme = repas
         .where((r) => _dejaAujourdhui(r.heure, maintenant))

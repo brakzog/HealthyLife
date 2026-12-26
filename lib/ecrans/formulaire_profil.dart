@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:moteur_regles/moteur_regles.dart';
 
+import 'libelles.dart';
+
 /// Champs du profil, avec leur validation.
 class FormulaireProfil extends StatefulWidget {
   const FormulaireProfil({
@@ -137,7 +139,7 @@ class _FormulaireProfilState extends State<FormulaireProfil> {
           'Poids',
           _poids,
           unite: 'kg',
-          validation: (texte) => _entre(texte, 30, 300),
+          validation: (texte) => _entre(texte, poidsMin, poidsMax),
         ),
         const SizedBox(height: 24),
         FilledButton(
