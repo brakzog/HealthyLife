@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../donnees/magasin.dart';
 import '../donnees/modeles.dart';
+import '../sante/service_sante.dart';
+import 'carte_sante.dart';
 import 'formulaire_profil.dart';
 import 'libelles.dart';
 
 class EcranReglages extends StatelessWidget {
-  const EcranReglages({super.key, required this.magasin});
+  const EcranReglages({super.key, required this.magasin, required this.sante});
 
   final Magasin magasin;
+  final ServiceSante sante;
 
   Future<void> _effacer(BuildContext context) async {
     final messager = ScaffoldMessenger.of(context);
@@ -44,13 +47,48 @@ class EcranReglages extends StatelessWidget {
     }
   }
 
+  List<Widget> _donneesSante(bool afficherCalories) {
+    final donnees = sante.donnees;
+    final calories = donnees.caloriesActives;
+    final poids = donnees.poidsKg;
+    final sommeil = donnees.sommeil;
+    return [
+      _ligne("Pas aujourd'hui", donnees.pas?.toString()),
+      if (afficherCalories)
+        _ligne(
+          "Calories actives aujourd'hui",
+          calories == null ? null : libelleCalories(calories),
+        ),
+      _ligne(
+        'Sommeil de la dernière nuit',
+        sommeil == null ? null : libelleDuree(sommeil),
+      ),
+      _ligne(
+        'Dernier poids',
+        poids == null
+            ? null
+            : '${poids.toStringAsFixed(1).replaceAll('.', ',')} kg',
+      ),
+      const Text(
+        "S'il manque une donnée, vérifie l'accès dans l'appli Santé : "
+        'ta photo de profil, puis Apps, puis HealthyFood.',
+      ),
+    ];
+  }
+
+  Widget _ligne(String titre, String? valeur) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(titre),
+    subtitle: Text(valeur ?? 'Pas de données'),
+  );
+
   @override
   Widget build(BuildContext context) {
     final titre = Theme.of(context).textTheme.titleMedium;
     return Scaffold(
       appBar: AppBar(title: const Text('Réglages')),
       body: ListenableBuilder(
-        listenable: magasin,
+        listenable: Listenable.merge([magasin, sante]),
         builder: (context, _) {
           final etat = magasin.etat;
           return SingleChildScrollView(
@@ -71,6 +109,13 @@ class EcranReglages extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 24),
+                if (sante.etat != EtatSante.indisponible) ...[
+                  Text('Santé', style: titre),
+                  CarteSante(sante: sante),
+                  if (sante.etat == EtatSante.lue)
+                    ..._donneesSante(etat.afficherCalories),
+                  const SizedBox(height: 24),
+                ],
                 Text('Affichage', style: titre),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

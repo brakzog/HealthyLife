@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:moteur_regles/moteur_regles.dart';
 import 'package:repas/donnees/depot.dart';
 import 'package:repas/donnees/modeles.dart';
+import 'package:repas/sante/donnees_sante.dart';
+import 'package:repas/sante/lecteur_sante.dart';
 
 // Profil fictif. Ne jamais mettre de vraies données de santé ici.
 final profil = Profil(sexe: Sexe.homme, age: 40, tailleCm: 180, poidsKg: 90);
@@ -42,5 +44,28 @@ class DepotMemoire implements Depot {
   Future<void> effacer() async {
     if (enPanne) throw const FileSystemException('fichier verrouillé');
     enregistre = null;
+  }
+}
+
+class FauxLecteur implements LecteurSante {
+  FauxLecteur(this.donnees);
+
+  DonneesSante donnees;
+  bool aDemander = false;
+  Exception? erreur;
+  int lectures = 0;
+
+  @override
+  Future<bool> accesADemander() async => aDemander;
+
+  @override
+  Future<void> demanderAcces() async => aDemander = false;
+
+  @override
+  Future<DonneesSante> lire(DateTime maintenant) async {
+    lectures++;
+    final erreur = this.erreur;
+    if (erreur != null) throw erreur;
+    return donnees;
   }
 }

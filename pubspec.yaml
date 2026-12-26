@@ -12,6 +12,7 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  health: ^14.0.0
   moteur_regles:
     path: packages/moteur_regles
   path_provider: ^2.1.7

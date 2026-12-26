@@ -5,15 +5,23 @@ import '../conseil/prochain_repas.dart';
 import '../conseil/proposer_idees.dart';
 import '../donnees/magasin.dart';
 import '../donnees/modeles.dart';
+import '../sante/donnees_sante.dart';
+import '../sante/service_sante.dart';
+import 'carte_sante.dart';
 import 'libelles.dart';
 import 'saisie_repas.dart';
 
 const _moteur = MoteurRegles();
 
 class EcranAujourdhui extends StatefulWidget {
-  const EcranAujourdhui({super.key, required this.magasin});
+  const EcranAujourdhui({
+    super.key,
+    required this.magasin,
+    required this.sante,
+  });
 
   final Magasin magasin;
+  final ServiceSante sante;
 
   @override
   State<EcranAujourdhui> createState() => _EcranAujourdhuiState();
@@ -32,11 +40,13 @@ class _EcranAujourdhuiState extends State<EcranAujourdhui> {
     // L'heure a pu changer pendant que l'appli était en arrière-plan.
     _cycle = AppLifecycleListener(onResume: _reinitialiser);
     widget.magasin.addListener(_actualiser);
+    widget.sante.addListener(_actualiser);
   }
 
   @override
   void dispose() {
     widget.magasin.removeListener(_actualiser);
+    widget.sante.removeListener(_actualiser);
     _cycle.dispose();
     super.dispose();
   }
@@ -141,6 +151,7 @@ class _EcranAujourdhuiState extends State<EcranAujourdhui> {
               )
             else
               ..._conseil(theme, moment, maintenant, repasDuJour),
+            ..._seances(theme, maintenant),
             const SizedBox(height: 24),
             Text('Repas notés', style: theme.textTheme.titleMedium),
             if (repasDuJour.isEmpty)
@@ -174,6 +185,43 @@ class _EcranAujourdhuiState extends State<EcranAujourdhui> {
     );
   }
 
+  List<Widget> _seances(ThemeData theme, DateTime maintenant) {
+    final sante = widget.sante;
+    final duJour = [
+      for (final s in sante.donnees.seances)
+        if (memeJour(s.debut, maintenant)) s,
+    ];
+    return [
+      CarteSante(sante: sante),
+      if (sante.etat == EtatSante.lue) ...[
+        const SizedBox(height: 24),
+        Text('Séances du jour', style: theme.textTheme.titleMedium),
+        if (duJour.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text('Pas de données.'),
+          ),
+        for (final s in duJour) _ligneSeance(s),
+      ],
+    ];
+  }
+
+  Widget _ligneSeance(SeanceSante seance) {
+    final energie = seance.energieKcal;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(seance.type),
+      subtitle: Text(
+        [
+          libelleHeure(seance.debut),
+          libelleDuree(seance.duree),
+          if (widget.magasin.etat.afficherCalories && energie != null)
+            libelleCalories(energie),
+        ].join(' · '),
+      ),
+    );
+  }
+
   List<Widget> _conseil(
     ThemeData theme,
     MomentRepas moment,
@@ -190,6 +238,11 @@ class _EcranAujourdhuiState extends State<EcranAujourdhui> {
         for (final r in repasDuJour)
           RepasNote(heure: r.heure, kcal: r.taille.kcal),
       ],
+      seances: [
+        for (final s in widget.sante.donnees.seances)
+          Seance(debut: s.debut, duree: s.duree, energieKcal: s.energieKcal),
+      ],
+      sommeil: widget.sante.donnees.sommeil,
     );
     final idees = proposerIdees(
       moment: moment,

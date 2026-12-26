@@ -5,11 +5,13 @@ import 'donnees/magasin.dart';
 import 'ecrans/aujourdhui.dart';
 import 'ecrans/premier_lancement.dart';
 import 'ecrans/reglages.dart';
+import 'sante/service_sante.dart';
 
 class AppliRepas extends StatelessWidget {
-  const AppliRepas({super.key, required this.magasin});
+  const AppliRepas({super.key, required this.magasin, required this.sante});
 
   final Magasin magasin;
+  final ServiceSante sante;
 
   static ThemeData _theme(Brightness luminosite) => ThemeData(
     colorScheme: ColorScheme.fromSeed(
@@ -20,7 +22,7 @@ class AppliRepas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Repas',
+    title: 'HealthyFood',
     locale: const Locale('fr'),
     supportedLocales: const [Locale('fr')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -30,15 +32,16 @@ class AppliRepas extends StatelessWidget {
       listenable: magasin,
       builder: (context, _) => magasin.etat.profil == null
           ? PremierLancement(magasin: magasin)
-          : _Accueil(magasin: magasin),
+          : _Accueil(magasin: magasin, sante: sante),
     ),
   );
 }
 
 class _Accueil extends StatefulWidget {
-  const _Accueil({required this.magasin});
+  const _Accueil({required this.magasin, required this.sante});
 
   final Magasin magasin;
+  final ServiceSante sante;
 
   @override
   State<_Accueil> createState() => _AccueilState();
@@ -46,12 +49,26 @@ class _Accueil extends StatefulWidget {
 
 class _AccueilState extends State<_Accueil> {
   int _onglet = 0;
+  late final AppLifecycleListener _cycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _cycle = AppLifecycleListener(onResume: widget.sante.actualiser);
+    widget.sante.actualiser();
+  }
+
+  @override
+  void dispose() {
+    _cycle.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     body: _onglet == 0
-        ? EcranAujourdhui(magasin: widget.magasin)
-        : EcranReglages(magasin: widget.magasin),
+        ? EcranAujourdhui(magasin: widget.magasin, sante: widget.sante)
+        : EcranReglages(magasin: widget.magasin, sante: widget.sante),
     bottomNavigationBar: NavigationBar(
       selectedIndex: _onglet,
       onDestinationSelected: (index) => setState(() => _onglet = index),

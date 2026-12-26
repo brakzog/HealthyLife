@@ -30,6 +30,13 @@ String libelleEquipement(Equipement equipement) => switch (equipement) {
 String libelleHeure(DateTime heure) =>
     '${heure.hour} h ${heure.minute.toString().padLeft(2, '0')}';
 
+String libelleDuree(Duration duree) {
+  final minutes = duree.inMinutes;
+  return minutes < 60
+      ? '$minutes min'
+      : '${minutes ~/ 60} h ${(minutes % 60).toString().padLeft(2, '0')}';
+}
+
 /// Toujours présenté comme une estimation, arrondi à la dizaine.
 String libelleCalories(double kcal) =>
     'environ ${(kcal / 10).round() * 10} kcal (estimation)';

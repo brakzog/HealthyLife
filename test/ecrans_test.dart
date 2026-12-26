@@ -4,6 +4,9 @@ import 'package:moteur_regles/moteur_regles.dart';
 import 'package:repas/appli.dart';
 import 'package:repas/donnees/magasin.dart';
 import 'package:repas/donnees/modeles.dart';
+import 'package:repas/sante/donnees_sante.dart';
+import 'package:repas/sante/lecteur_sante.dart';
+import 'package:repas/sante/service_sante.dart';
 
 import 'outils.dart';
 
@@ -15,7 +18,11 @@ void main() {
     depot = DepotMemoire();
   });
 
-  Future<Magasin> lancer(WidgetTester tester, [Etat? etat]) async {
+  Future<Magasin> lancer(
+    WidgetTester tester, [
+    Etat? etat,
+    LecteurSante? lecteur,
+  ]) async {
     // Petit iPhone.
     tester.view
       ..physicalSize = const Size(375, 667)
@@ -26,7 +33,9 @@ void main() {
       etat: etat ?? Etat(profil: profil),
       maintenant: () => maintenant,
     );
-    await tester.pumpWidget(AppliRepas(magasin: magasin));
+    final sante = ServiceSante(lecteur, maintenant: () => maintenant);
+    await tester.pumpWidget(AppliRepas(magasin: magasin, sante: sante));
+    await tester.pump();
     return magasin;
   }
 
@@ -190,5 +199,91 @@ void main() {
     await toucher(tester, find.text('Effacer'));
     expect(magasin.etat.profil, isNull);
     expect(find.text('Bienvenue'), findsOneWidget);
+  });
+
+  group('Santé', () {
+    final nage = SeanceSante(
+      type: 'Natation',
+      debut: DateTime(2030, 1, 15, 11),
+      fin: DateTime(2030, 1, 15, 11, 40),
+      depuisApple: true,
+      energieKcal: 400,
+    );
+
+    testWidgets('invisible sur un appareil sans Santé', (tester) async {
+      await lancer(tester);
+      expect(find.textContaining('Santé'), findsNothing);
+      expect(find.text('Séances du jour'), findsNothing);
+    });
+
+    testWidgets('relier, puis la séance et la nuit changent le conseil', (
+      tester,
+    ) async {
+      final lecteur = FauxLecteur(
+        DonneesSante(seances: [nage], sommeil: const Duration(hours: 5)),
+      )..aDemander = true;
+      await lancer(tester, null, lecteur);
+      expect(find.textContaining('après ta séance'), findsNothing);
+
+      await toucher(tester, find.text('Relier Santé'));
+      expect(find.text('Relier Santé'), findsNothing);
+      expect(find.text('11 h 00 · 40 min'), findsOneWidget);
+      expect(find.textContaining('après ta séance'), findsOneWidget);
+      expect(find.textContaining('nuit courte'), findsOneWidget);
+    });
+
+    testWidgets("sans donnée, l'écran ne suppose rien", (tester) async {
+      await lancer(tester, null, FauxLecteur(const DonneesSante()));
+      expect(find.text('Pas de données.'), findsOneWidget);
+      expect(find.textContaining('nuit courte'), findsNothing);
+
+      await toucher(tester, find.text('Réglages'));
+      expect(find.text('Pas de données'), findsNWidgets(3));
+      expect(find.textContaining('kcal'), findsNothing);
+    });
+
+    testWidgets('le poids lu ne modifie pas le profil', (tester) async {
+      final magasin = await lancer(
+        tester,
+        null,
+        FauxLecteur(const DonneesSante(poidsKg: 88.25, pas: 4200)),
+      );
+      await toucher(tester, find.text('Réglages'));
+      expect(find.text('4200'), findsOneWidget);
+      expect(find.textContaining('88,'), findsOneWidget);
+      expect(magasin.etat.profil!.poidsKg, 90);
+    });
+
+    testWidgets('lecture impossible : le conseil reste, et on peut réessayer', (
+      tester,
+    ) async {
+      final lecteur = FauxLecteur(DonneesSante(seances: [nage]))
+        ..erreur = const SanteVerrouillee();
+      await lancer(tester, null, lecteur);
+      expect(find.textContaining('verrouillé'), findsOneWidget);
+      expect(find.text("D'autres idées"), findsOneWidget);
+
+      lecteur.erreur = null;
+      await toucher(tester, find.text('Réessayer'));
+      expect(find.text('Natation'), findsOneWidget);
+    });
+
+    testWidgets("relit les données au retour dans l'appli", (tester) async {
+      final lecteur = FauxLecteur(const DonneesSante());
+      await lancer(tester, null, lecteur);
+      final avant = lecteur.lectures;
+      for (final etat in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(etat);
+      }
+      await tester.pump();
+      expect(lecteur.lectures, avant + 1);
+    });
   });
 }
