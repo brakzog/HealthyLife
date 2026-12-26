@@ -10,11 +10,11 @@ definitions:
       script: |
         set -e
         flutter pub get
+        # Avant l'analyse, qui couvre aussi ce paquet.
+        (cd packages/moteur_regles && dart pub get)
         flutter analyze
         flutter test
-        cd packages/moteur_regles
-        dart pub get
-        dart test
+        (cd packages/moteur_regles && dart test)
 
 workflows:
   ios-verification:
